@@ -9,11 +9,11 @@
     "pnpm": ">=12"
   },
   "scripts": {
-    "dev": "node --env-file=.env ./src/index.ts",
+    "dev": "node --env-file=.env.development ./src/index.ts",
     "tg:login": "node --env-file=.env ./src/login.ts",
     "typecheck": "tsc -p tsconfig.json",
     "typecheck:watch": "tsc --watch -p tsconfig.json",
-    "start": "node --env-file=.env ./src/index.ts"
+    "start": "node --env-file=.env.production ./src/index.ts"
   },
   "dependencies": {
     "grammy": "^1.46.0",
