@@ -19,7 +19,7 @@ Copy-Item .env.example .env
 Заполни в `.env` `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` из `my.telegram.org`, затем один раз создай сессию пользовательского аккаунта:
 
 ```powershell
-pnpm login
+pnpm run tg:login
 ```
 
 Команда выведет `OWNER_USER_ID` и `TELEGRAM_SESSION`. Вставь их в `.env`. `TELEGRAM_SESSION` даёт доступ к аккаунту, поэтому его нельзя коммитить или отправлять кому-либо.
@@ -40,14 +40,14 @@ OPENROUTER_MODEL=openrouter/free
 pnpm dev
 ```
 
-Проверка и production build:
+Проверка типов и production-запуск:
 
 ```powershell
-pnpm check
-pnpm start
+pnpm run typecheck
+pnpm run start
 ```
 
-`pnpm start` запускает уже собранный `dist`, поэтому сначала нужен `pnpm build` или `pnpm check`.
+`pnpm run start` запускает исходники напрямую через Node.js 24 с `.env.production`.
 
 ## Что улучшено
 
@@ -57,11 +57,10 @@ pnpm start
 - bounded recent-post cache, чтобы процесс не накапливал `seen` навсегда;
 - ограничение параллельных AI-запросов и очереди для free-tier OpenRouter;
 - timeout + retry/backoff для OpenRouter;
-- fallback без structured-output режима, если конкретная бесплатная модель его не принимает;
+- fallback через бесплатный OpenRouter router при ошибках конкретной модели;
 - защита от двойного нажатия кнопок публикации;
 - нормальный graceful shutdown;
-- Docker на Node 24 + pnpm + non-root runtime;
-- GitHub Actions: install, typecheck и build.
+- GitHub Actions: install и typecheck.
 
 ## Основные переменные
 
