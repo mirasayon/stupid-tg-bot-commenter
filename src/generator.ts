@@ -206,7 +206,8 @@ async function requestModel(input: string): Promise<string> {
         require_parameters: true,
         allow_fallbacks: true,
       },
-      max_tokens: 1024,
+      reasoning_effort: "none",
+      max_completion_tokens: 1024,
     }),
     signal: AbortSignal.timeout(config.aiTimeoutMs),
   });
