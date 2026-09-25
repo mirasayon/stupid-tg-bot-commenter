@@ -12,6 +12,7 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "noUnusedLocals": true,
+    "noEmit": true,
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
