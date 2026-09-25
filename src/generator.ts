@@ -12,8 +12,6 @@ interface GenerateInput {
   previous?: string[];
 }
 
-const stableFreeModel = "google/gemma-4-26b-a4b-it:free";
-
 const instructions = `
 You write short, genuinely funny Telegram comments in Russian for a real user's approval.
 
@@ -43,23 +41,45 @@ type OpenRouterResponse = {
   }>;
   error?: {
     message?: string;
+    metadata?: {
+      provider_name?: string;
+      raw?: string;
+    };
   };
 };
 
 class OpenRouterError extends Error {
   readonly status: number;
+  readonly retryAfterMs?: number;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, retryAfterMs?: number) {
     super(message);
     this.name = "OpenRouterError";
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
-function selectedModel(): string {
-  return config.openrouterModel === "openrouter/free"
-    ? stableFreeModel
-    : config.openrouterModel;
+function parseRetryAfter(value: string | null): number | undefined {
+  if (!value) return undefined;
+
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1_000, 60_000);
+  }
+
+  const at = Date.parse(value);
+  if (Number.isNaN(at)) return undefined;
+
+  return Math.min(Math.max(at - Date.now(), 0), 60_000);
+}
+
+function modelForAttempt(attempt: number): string {
+  if (attempt === 0 || config.openrouterModel === "openrouter/free") {
+    return config.openrouterModel;
+  }
+
+  return "openrouter/free";
 }
 
 function modelText(payload: OpenRouterResponse): string | undefined {
@@ -164,6 +184,7 @@ function shouldRetry(error: unknown): boolean {
 async function requestModel(
   input: string,
   maxCompletionTokens: number,
+  model: string,
 ): Promise<string> {
   const response = await fetch(`${config.openrouterBaseUrl}/chat/completions`, {
     method: "POST",
@@ -173,7 +194,7 @@ async function requestModel(
       "X-Title": "stupid-tg-bot-commenter",
     },
     body: JSON.stringify({
-      model: selectedModel(),
+      model,
       messages: [
         {
           role: "system",
@@ -181,14 +202,10 @@ async function requestModel(
         },
         { role: "user", content: input },
       ],
-      response_format: {
-        type: "json_object",
-      },
       provider: {
-        require_parameters: true,
         allow_fallbacks: true,
       },
-      max_completion_tokens: maxCompletionTokens,
+      max_tokens: maxCompletionTokens,
     }),
     signal: AbortSignal.timeout(config.aiTimeoutMs),
   });
@@ -199,18 +216,29 @@ async function requestModel(
 
   if (!response.ok) {
     const detail = payload.error?.message?.trim();
+    const provider = payload.error?.metadata?.provider_name?.trim();
+    const raw = payload.error?.metadata?.raw?.trim();
+    const extra = [
+      detail,
+      provider ? `provider=${provider}` : "",
+      raw && raw !== detail ? raw.slice(0, 300) : "",
+    ]
+      .filter(Boolean)
+      .join("; ");
+
     throw new OpenRouterError(
-      `OpenRouter request failed (${response.status})${detail ? `: ${detail}` : ""}`,
+      `OpenRouter request failed (${response.status})${extra ? `: ${extra}` : ""}`,
       response.status,
+      parseRetryAfter(response.headers.get("retry-after")),
     );
   }
 
   const text = modelText(payload);
   if (!text) {
-    const model = payload.model ?? selectedModel();
+    const responseModel = payload.model ?? model;
     const finishReason = payload.choices?.[0]?.finish_reason ?? "unknown";
     throw new Error(
-      `OpenRouter returned no text response (model=${model}, finish_reason=${finishReason})`,
+      `OpenRouter returned no text response (model=${responseModel}, finish_reason=${finishReason})`,
     );
   }
 
@@ -238,8 +266,9 @@ export async function generateComments({
   for (let attempt = 0; attempt <= config.aiRetries; attempt += 1) {
     try {
       const maxCompletionTokens = Math.min(1024 * 2 ** attempt, 4096);
+      const model = modelForAttempt(attempt);
       return parseGenerated(
-        await requestModel(input, maxCompletionTokens),
+        await requestModel(input, maxCompletionTokens, model),
       );
     } catch (error) {
       lastError = error;
@@ -248,7 +277,9 @@ export async function generateComments({
         break;
       }
 
-      await sleep(Math.min(500 * 2 ** attempt, 4_000));
+      const retryAfterMs =
+        error instanceof OpenRouterError ? error.retryAfterMs : undefined;
+      await sleep(retryAfterMs ?? Math.min(1_000 * 2 ** attempt, 8_000));
     }
   }
 
