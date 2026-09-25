@@ -1,6 +1,6 @@
 import { TelegramClient } from "teleproto";
-import { StringSession } from "teleproto/sessions";
-import { config } from "./config.js";
+import { StringSession } from "teleproto/sessions/index.js";
+import { config } from "./config.ts";
 
 export function createUserClient(): TelegramClient {
   return new TelegramClient(

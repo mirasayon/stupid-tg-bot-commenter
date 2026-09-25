@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "node --env-file=.env ./src/index.ts",
-    "login": "node --env-file=.env ./src/login.ts",
+    "tg:login": "node --env-file=.env ./src/login.ts",
     "typecheck": "tsc -p tsconfig.json",
     "typecheck:watch": "tsc --watch -p tsconfig.json",
     "start": "node --env-file=.env ./src/index.ts"

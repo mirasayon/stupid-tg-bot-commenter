@@ -1,8 +1,8 @@
 import { stdin as input, stdout as output } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { TelegramClient } from "teleproto";
-import { StringSession } from "teleproto/sessions";
-import { errorMessage } from "./utils.js";
+import { StringSession } from "teleproto/sessions/index.js";
+import { errorMessage } from "./utils.ts";
 
 function required(name: string): string {
   const value = process.env[name]?.trim();

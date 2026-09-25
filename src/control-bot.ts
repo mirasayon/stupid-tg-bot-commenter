@@ -1,10 +1,10 @@
 import { Bot, InlineKeyboard } from "grammy";
 import type { TelegramClient } from "teleproto";
-import { config } from "./config.js";
-import { generateComments } from "./generator.js";
-import type { PendingProposal } from "./state.js";
-import { PendingStore } from "./state.js";
-import { compactWhitespace, errorMessage, escapeHtml } from "./utils.js";
+import { config } from "./config.ts";
+import { generateComments } from "./generator.ts";
+import type { PendingProposal } from "./state.ts";
+import { PendingStore } from "./state.ts";
+import { compactWhitespace, errorMessage, escapeHtml } from "./utils.ts";
 
 function compact(value: string, max = 900): string {
   const clean = compactWhitespace(value);
@@ -21,10 +21,12 @@ function proposalKeyboard(item: PendingProposal): InlineKeyboard {
     .text("Пропустить", `skip:${item.id}`);
 
   if (item.channel.username) {
-    keyboard.row().url(
-      "Открыть пост",
-      `https://t.me/${item.channel.username}/${item.postId}`,
-    );
+    keyboard
+      .row()
+      .url(
+        "Открыть пост",
+        `https://t.me/${item.channel.username}/${item.postId}`,
+      );
   }
 
   return keyboard;
@@ -32,10 +34,7 @@ function proposalKeyboard(item: PendingProposal): InlineKeyboard {
 
 function proposalText(item: PendingProposal): string {
   const options = item.comments
-    .map(
-      (comment, index) =>
-        `<b>${index + 1}.</b> ${escapeHtml(comment)}`,
-    )
+    .map((comment, index) => `<b>${index + 1}.</b> ${escapeHtml(comment)}`)
     .join("\n\n");
 
   return [
@@ -166,9 +165,7 @@ export function createControlBot(
         reply_markup: proposalKeyboard(item),
       });
     } catch (error) {
-      console.error(
-        `[control] regeneration failed: ${errorMessage(error)}`,
-      );
+      console.error(`[control] regeneration failed: ${errorMessage(error)}`);
       await ctx.reply("Не удалось сгенерировать новые варианты.");
     } finally {
       busy.delete(id);

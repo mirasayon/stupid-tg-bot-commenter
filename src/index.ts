@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Api } from "teleproto";
-import { NewMessage, type NewMessageEvent } from "teleproto/events";
-import { config } from "./config.js";
-import { createControlBot, sendProposal } from "./control-bot.js";
-import { generateComments } from "./generator.js";
-import { AsyncLimiter, PendingStore, RecentKeySet } from "./state.js";
-import { createUserClient } from "./telegram.js";
-import { errorMessage } from "./utils.js";
+import { NewMessage } from "teleproto/events/index.js";
+import type { NewMessageEvent } from "teleproto/events/index.d.ts";
+import { config } from "./config.ts";
+import { createControlBot, sendProposal } from "./control-bot.ts";
+import { generateComments } from "./generator.ts";
+import { AsyncLimiter, PendingStore, RecentKeySet } from "./state.ts";
+import { createUserClient } from "./telegram.ts";
+import { errorMessage } from "./utils.ts";
 
 function channelKey(channel: Api.Channel, postId: number): string {
   return `${channel.id.toString()}:${postId}`;
@@ -112,8 +113,7 @@ async function main(): Promise<void> {
 
   await controlBot.start({
     drop_pending_updates: true,
-    onStart: (info) =>
-      console.log(`Control bot started: @${info.username}`),
+    onStart: (info) => console.log(`Control bot started: @${info.username}`),
   });
 }
 

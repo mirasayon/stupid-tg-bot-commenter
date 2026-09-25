@@ -1,5 +1,5 @@
-import { config } from "./config.js";
-import { compactWhitespace, errorMessage, sleep } from "./utils.js";
+import { config } from "./config.ts";
+import { compactWhitespace, errorMessage, sleep } from "./utils.ts";
 
 export interface GeneratedComments {
   comments: string[];
@@ -145,7 +145,10 @@ function shouldRetry(error: unknown): boolean {
   return true;
 }
 
-async function requestModel(input: string, structured: boolean): Promise<string> {
+async function requestModel(
+  input: string,
+  structured: boolean,
+): Promise<string> {
   const body: Record<string, unknown> = {
     model: config.openrouterModel,
     messages: [
