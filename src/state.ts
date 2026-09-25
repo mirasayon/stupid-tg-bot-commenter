@@ -12,11 +12,13 @@ export interface PendingProposal {
 
 export class PendingStore {
   readonly #items = new Map<string, PendingProposal>();
+  readonly #maxSize: number;
+  readonly #ttlMs: number;
 
-  constructor(
-    private readonly maxSize: number,
-    private readonly ttlMs: number,
-  ) {}
+  constructor(maxSize: number, ttlMs: number) {
+    this.#maxSize = maxSize;
+    this.#ttlMs = ttlMs;
+  }
 
   get size(): number {
     this.cleanupExpired();
@@ -32,7 +34,7 @@ export class PendingStore {
     this.cleanupExpired();
     this.#items.delete(item.id);
 
-    while (this.#items.size >= this.maxSize) {
+    while (this.#items.size >= this.#maxSize) {
       const oldestId = this.#items.keys().next().value as string | undefined;
       if (!oldestId) break;
       this.#items.delete(oldestId);
@@ -53,18 +55,20 @@ export class PendingStore {
 
   cleanupExpired(now = Date.now()): void {
     for (const [id, item] of this.#items) {
-      if (now - item.createdAt > this.ttlMs) this.#items.delete(id);
+      if (now - item.createdAt > this.#ttlMs) this.#items.delete(id);
     }
   }
 }
 
 export class RecentKeySet {
   readonly #items = new Map<string, number>();
+  readonly #maxSize: number;
+  readonly #ttlMs: number;
 
-  constructor(
-    private readonly maxSize: number,
-    private readonly ttlMs: number,
-  ) {}
+  constructor(maxSize: number, ttlMs: number) {
+    this.#maxSize = maxSize;
+    this.#ttlMs = ttlMs;
+  }
 
   get size(): number {
     this.cleanupExpired();
@@ -75,7 +79,7 @@ export class RecentKeySet {
     this.cleanupExpired(now);
     if (this.#items.has(key)) return true;
 
-    while (this.#items.size >= this.maxSize) {
+    while (this.#items.size >= this.#maxSize) {
       const oldestKey = this.#items.keys().next().value as string | undefined;
       if (!oldestKey) break;
       this.#items.delete(oldestKey);
@@ -87,7 +91,7 @@ export class RecentKeySet {
 
   cleanupExpired(now = Date.now()): void {
     for (const [key, createdAt] of this.#items) {
-      if (now - createdAt > this.ttlMs) this.#items.delete(key);
+      if (now - createdAt > this.#ttlMs) this.#items.delete(key);
     }
   }
 }
@@ -95,8 +99,11 @@ export class RecentKeySet {
 export class AsyncLimiter {
   #active = 0;
   readonly #waiters: Array<() => void> = [];
+  readonly #limit: number;
 
-  constructor(private readonly limit: number) {}
+  constructor(limit: number) {
+    this.#limit = limit;
+  }
 
   get queued(): number {
     return this.#waiters.length;
@@ -112,7 +119,7 @@ export class AsyncLimiter {
   }
 
   private acquire(): Promise<void> {
-    if (this.#active < this.limit) {
+    if (this.#active < this.#limit) {
       this.#active += 1;
       return Promise.resolve();
     }
