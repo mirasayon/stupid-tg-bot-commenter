@@ -12,8 +12,14 @@ interface GenerateInput {
   previous?: string[];
 }
 
+const stableFreeModel = "google/gemma-4-26b-a4b-it:free";
+
 const instructions = `
 You write short, genuinely funny Telegram comments in Russian for a real user's approval.
+
+Return only one valid JSON object. Use one of these shapes:
+{"skip":false,"reason":"","comments":["comment 1","comment 2","comment 3"]}
+{"skip":true,"reason":"short reason","comments":[]}
 
 Rules:
 - Produce three distinct comment options unless the post should be skipped.
@@ -25,42 +31,7 @@ Rules:
 - Skip deaths, disasters, severe injuries, medical emergencies, abuse, minors, or other situations where a joke would be inappropriate.
 - Skip political/electoral/public-policy persuasion or campaigning.
 - Skip if the post is too contextless to produce a specific non-generic joke.
-- When skipping, set skip=true, explain briefly in reason, and return an empty comments array.
-- Otherwise set skip=false, set reason to an empty string, and return exactly three comments.
 `.trim();
-
-const responseFormat = {
-  type: "json_schema",
-  json_schema: {
-    name: "telegram_comment_options",
-    strict: true,
-    schema: {
-      type: "object",
-      properties: {
-        skip: {
-          type: "boolean",
-          description: "Whether this Telegram post should be skipped.",
-        },
-        reason: {
-          type: "string",
-          description: "Short skip reason, or an empty string when skip is false.",
-        },
-        comments: {
-          type: "array",
-          description:
-            "Exactly three distinct Russian comments when skip is false; empty when skip is true.",
-          items: {
-            type: "string",
-          },
-          minItems: 0,
-          maxItems: 3,
-        },
-      },
-      required: ["skip", "reason", "comments"],
-      additionalProperties: false,
-    },
-  },
-} as const;
 
 type OpenRouterResponse = {
   model?: string;
@@ -83,6 +54,12 @@ class OpenRouterError extends Error {
     this.name = "OpenRouterError";
     this.status = status;
   }
+}
+
+function selectedModel(): string {
+  return config.openrouterModel === "openrouter/free"
+    ? stableFreeModel
+    : config.openrouterModel;
 }
 
 function modelText(payload: OpenRouterResponse): string | undefined {
@@ -184,7 +161,10 @@ function shouldRetry(error: unknown): boolean {
   return true;
 }
 
-async function requestModel(input: string): Promise<string> {
+async function requestModel(
+  input: string,
+  maxCompletionTokens: number,
+): Promise<string> {
   const response = await fetch(`${config.openrouterBaseUrl}/chat/completions`, {
     method: "POST",
     headers: {
@@ -193,7 +173,7 @@ async function requestModel(input: string): Promise<string> {
       "X-Title": "stupid-tg-bot-commenter",
     },
     body: JSON.stringify({
-      model: config.openrouterModel,
+      model: selectedModel(),
       messages: [
         {
           role: "system",
@@ -201,13 +181,14 @@ async function requestModel(input: string): Promise<string> {
         },
         { role: "user", content: input },
       ],
-      response_format: responseFormat,
+      response_format: {
+        type: "json_object",
+      },
       provider: {
         require_parameters: true,
         allow_fallbacks: true,
       },
-      reasoning_effort: "none",
-      max_completion_tokens: 1024,
+      max_completion_tokens: maxCompletionTokens,
     }),
     signal: AbortSignal.timeout(config.aiTimeoutMs),
   });
@@ -226,7 +207,7 @@ async function requestModel(input: string): Promise<string> {
 
   const text = modelText(payload);
   if (!text) {
-    const model = payload.model ?? "unknown";
+    const model = payload.model ?? selectedModel();
     const finishReason = payload.choices?.[0]?.finish_reason ?? "unknown";
     throw new Error(
       `OpenRouter returned no text response (model=${model}, finish_reason=${finishReason})`,
@@ -256,7 +237,10 @@ export async function generateComments({
 
   for (let attempt = 0; attempt <= config.aiRetries; attempt += 1) {
     try {
-      return parseGenerated(await requestModel(input));
+      const maxCompletionTokens = Math.min(1024 * 2 ** attempt, 4096);
+      return parseGenerated(
+        await requestModel(input, maxCompletionTokens),
+      );
     } catch (error) {
       lastError = error;
 
