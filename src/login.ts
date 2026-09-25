@@ -1,7 +1,8 @@
-import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
+import { createInterface } from "node:readline/promises";
 import { TelegramClient } from "teleproto";
 import { StringSession } from "teleproto/sessions";
+import { errorMessage } from "./utils.js";
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -18,23 +19,29 @@ if (!Number.isSafeInteger(apiId) || apiId <= 0) {
 
 const rl = createInterface({ input, output });
 const client = new TelegramClient(new StringSession(""), apiId, apiHash, {
-  connectionRetries: 5,
+  connectionRetries: 10,
 });
 
 try {
   await client.start({
-    phoneNumber: () => rl.question("Phone (+998...): "),
-    phoneCode: () => rl.question("Telegram login code: "),
-    password: () => rl.question("2FA password (if enabled): "),
-    onError: (error) => console.error("Telegram auth error:", error),
+    phoneNumber: async () => (await rl.question("Phone (+998...): ")).trim(),
+    phoneCode: async () => (await rl.question("Telegram login code: ")).trim(),
+    password: async () => rl.question("2FA password: "),
+    onError: (error) =>
+      console.error(`Telegram auth error: ${errorMessage(error)}`),
   });
 
   const me = await client.getMe();
-  console.log(`\nLogged in as ${"username" in me && me.username ? `@${me.username}` : "Telegram user"}.`);
+  const identity =
+    "username" in me && me.username ? `@${me.username}` : "Telegram user";
+
+  console.log(`\nLogged in as ${identity}.`);
   console.log(`OWNER_USER_ID=${me.id.toString()}`);
-  console.log("\nPut this into TELEGRAM_SESSION in .env:\n");
+  console.log("\nTELEGRAM_SESSION=");
   console.log(client.session.save());
-  console.log("\nTreat this value like a password. Do not commit or send it to anyone.");
+  console.log(
+    "\nTreat TELEGRAM_SESSION like a password. Never commit or share it.",
+  );
 } finally {
   rl.close();
   await client.disconnect();

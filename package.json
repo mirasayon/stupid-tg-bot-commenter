@@ -1,17 +1,20 @@
 {
-  "name": "tg-commenter",
-  "version": "0.2.0",
+  "name": "stupid-tg-bot-commenter",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.4.2",
   "engines": {
-    "node": ">=24"
+    "node": "24.x",
+    "pnpm": ">=12"
   },
   "scripts": {
-    "dev": "node --env-file=.env --import tsx src/index.ts",
-    "login": "node --env-file=.env --import tsx src/login.ts",
+    "dev": "node --env-file-if-exists=.env --import=tsx src/index.ts",
+    "login": "node --env-file-if-exists=.env --import=tsx src/login.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "start": "node --env-file=.env dist/index.js"
+    "check": "pnpm run typecheck && pnpm run build",
+    "start": "node --env-file-if-exists=.env dist/index.js"
   },
   "dependencies": {
     "grammy": "^1.46.0",

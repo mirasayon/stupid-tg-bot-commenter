@@ -1,80 +1,79 @@
-# tg-commenter
+# stupid-tg-bot-commenter
 
-A Telegram user-account assistant that watches new posts in all subscribed broadcast channels, generates three short Russian comment options, and sends them to a private control bot. Nothing is published until the owner presses one of the approval buttons.
+Userbot-помощник для Telegram: слушает новые посты во всех broadcast-каналах, на которые подписан аккаунт, генерирует три коротких комментария через бесплатный OpenRouter router и присылает их владельцу в отдельного Telegram-бота. Публикация происходит только после нажатия `1 / 2 / 3`.
 
-There is no channel whitelist.
+Whitelist каналов нет.
 
-## AI cost
+## Стек
 
-The project uses OpenRouter instead of the OpenAI API. By default it uses `openrouter/free`, which routes requests to currently available free models. Token pricing for that router is $0, but normal OpenRouter rate limits and availability still apply.
+Node.js 24, TypeScript, pnpm, teleproto (MTProto), grammY (Bot API) и OpenRouter `openrouter/free`.
 
-## Requirements
+## Настройка
 
-- Node.js 24+
-- Telegram `api_id` and `api_hash` from `my.telegram.org`
-- A normal Telegram bot token from `@BotFather` for the approval UI
-- Your Telegram numeric user ID (`OWNER_USER_ID`)
-- A free OpenRouter API key from `https://openrouter.ai/settings/keys`
-
-## Setup
-
-```bash
-cp .env.example .env
-npm install
+```powershell
+corepack enable
+pnpm install
+Copy-Item .env.example .env
 ```
 
-Fill in `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`, then create the user-account session:
+Заполни в `.env` `TELEGRAM_API_ID` и `TELEGRAM_API_HASH` из `my.telegram.org`, затем один раз создай сессию пользовательского аккаунта:
 
-```bash
-npm run login
+```powershell
+pnpm login
 ```
 
-Copy the printed session string into `TELEGRAM_SESSION` in `.env`. Treat it like a password.
+Команда выведет `OWNER_USER_ID` и `TELEGRAM_SESSION`. Вставь их в `.env`. `TELEGRAM_SESSION` даёт доступ к аккаунту, поэтому его нельзя коммитить или отправлять кому-либо.
 
-Create an OpenRouter API key, then fill the remaining values:
+Создай обычного бота через `@BotFather`, вставь `CONTROL_BOT_TOKEN`, затем создай OpenRouter API key и вставь `OPENROUTER_API_KEY`.
 
-```env
-CONTROL_BOT_TOKEN=...
-OWNER_USER_ID=...
-OPENROUTER_API_KEY=sk-or-v1-...
-OPENROUTER_MODEL=openrouter/free
-```
-
-`OPENROUTER_BASE_URL` normally does not need to be changed.
-
-Open the control bot in Telegram and press `/start` once. Telegram bots cannot initiate a private chat before the user starts them.
-
-Run:
-
-```bash
-npm run dev
-```
-
-Production:
-
-```bash
-npm run typecheck
-npm run build
-npm start
-```
-
-## How it works
-
-1. The MTProto client is logged in as the user's actual Telegram account.
-2. It receives new posts from subscribed broadcast channels.
-3. Posts without a comment thread or enough text are ignored.
-4. OpenRouter generates three short options using `openrouter/free` by default.
-5. The private control bot shows `1 / 2 / 3 / Ещё / Пропустить`.
-6. Only an explicit `1 / 2 / 3` press publishes the selected comment from the user account into the post's linked discussion thread.
-
-The code intentionally does not bulk-publish comments without owner approval.
-
-## Changing the AI model
-
-You can replace the free router with any OpenRouter model slug:
+По умолчанию используется:
 
 ```env
 OPENROUTER_MODEL=openrouter/free
 ```
 
-Keeping `openrouter/free` avoids paid token usage.
+Этот router выбирает доступную бесплатную модель. Платный OpenAI API проекту не нужен. Стиль можно менять через `COMMENT_STYLE`, не трогая код.
+
+После этого открой control-бота в Telegram, нажми `/start` и запусти:
+
+```powershell
+pnpm dev
+```
+
+Проверка и production build:
+
+```powershell
+pnpm check
+pnpm start
+```
+
+`pnpm start` запускает уже собранный `dist`, поэтому сначала нужен `pnpm build` или `pnpm check`.
+
+## Что улучшено
+
+- строгий TypeScript под Node.js 24;
+- нативная загрузка `.env` через Node, без `dotenv`;
+- bounded pending-store с TTL вместо бесконечного состояния в памяти;
+- bounded recent-post cache, чтобы процесс не накапливал `seen` навсегда;
+- ограничение параллельных AI-запросов и очереди для free-tier OpenRouter;
+- timeout + retry/backoff для OpenRouter;
+- fallback без structured-output режима, если конкретная бесплатная модель его не принимает;
+- защита от двойного нажатия кнопок публикации;
+- нормальный graceful shutdown;
+- Docker на Node 24 + pnpm + non-root runtime;
+- GitHub Actions: install, typecheck и build.
+
+## Основные переменные
+
+`MIN_POST_CHARS` — слишком короткие посты игнорируются. `MAX_POST_CHARS` ограничивает текст, отправляемый модели. `MAX_PENDING` и `PENDING_TTL_MINUTES` управляют очередью вариантов. `AI_TIMEOUT_MS`, `AI_RETRIES`, `MAX_AI_CONCURRENCY` и `MAX_AI_QUEUE` защищают бесплатный AI endpoint от всплесков.
+
+## Как это работает
+
+1. teleproto подключается как обычный Telegram-аккаунт.
+2. Новый пост приходит из любого подписанного broadcast-канала.
+3. Посты без текста или открытых комментариев пропускаются.
+4. OpenRouter генерирует три варианта.
+5. Control-бот показывает `1 / 2 / 3 / Ещё / Пропустить`.
+6. Только после выбора варианта teleproto публикует его от пользовательского аккаунта в discussion thread поста.
+
+Автоматической массовой публикации без подтверждения владельца здесь нет.

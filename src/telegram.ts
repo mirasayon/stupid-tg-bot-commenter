@@ -8,7 +8,7 @@ export function createUserClient(): TelegramClient {
     config.telegramApiId,
     config.telegramApiHash,
     {
-      connectionRetries: 5,
+      connectionRetries: 10,
       floodSleepThreshold: 60,
     },
   );
