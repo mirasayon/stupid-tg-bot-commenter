@@ -12,6 +12,8 @@
     "dev": "node --env-file=.env.development ./src/index.ts",
     "tg:login": "node --env-file=.env ./src/login.ts",
     "typecheck": "tsc -p tsconfig.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "node --test src/tests/*.test.ts",
     "typecheck:watch": "tsc --watch -p tsconfig.json",
     "start": "node --env-file=.env.production ./src/index.ts"
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
+    "prettier": "^3.9.9",
     "typescript": "^7.0.2"
   }
 }

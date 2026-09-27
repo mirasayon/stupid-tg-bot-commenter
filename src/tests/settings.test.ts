@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,7 +17,9 @@ test("settings persist only allowed fields; concurrent writes preserve changes",
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, ".data", "settings.json");
   const warnings: string[] = [];
-  const settings = await SettingsStore.load(" default ", path, (s) => warnings.push(s));
+  const settings = await SettingsStore.load(" default ", path, (s) =>
+    warnings.push(s),
+  );
   assert.equal(settings.getCommentStyle(), "default");
   assert.equal(settings.isPaused(), false);
   assert.equal(settings.isCustomStyle(), false);
@@ -21,7 +30,10 @@ test("settings persist only allowed fields; concurrent writes preserve changes",
   assert.equal(loaded.getCommentStyle(), "custom");
   assert.equal(loaded.isCustomStyle(), true);
   assert.equal(loaded.isPaused(), true);
-  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), { commentStyle: "custom", paused: true });
+  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), {
+    commentStyle: "custom",
+    paused: true,
+  });
 
   await Promise.all([settings.resetCommentStyle(), settings.resume()]);
   const reset = await SettingsStore.load("new default", path);
@@ -35,17 +47,29 @@ test("invalid settings safely fall back without echoing file contents", async (t
   const dir = await mkdtemp(join(tmpdir(), "commenter-settings-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, "settings.json");
-  for (const contents of ["{secret", "null", "[]", '{"paused":"yes"}',
-    '{"commentStyle":42}', '{"commentStyle":"  "}', JSON.stringify({ commentStyle: "x".repeat(1501) })]) {
+  for (const contents of [
+    "{secret",
+    "null",
+    "[]",
+    '{"paused":"yes"}',
+    '{"commentStyle":42}',
+    '{"commentStyle":"  "}',
+    JSON.stringify({ commentStyle: "x".repeat(1501) }),
+  ]) {
     await writeFile(path, contents);
     const warnings: string[] = [];
-    const settings = await SettingsStore.load("default", path, (s) => warnings.push(s));
+    const settings = await SettingsStore.load("default", path, (s) =>
+      warnings.push(s),
+    );
     assert.equal(settings.getCommentStyle(), "default");
     assert.equal(settings.isPaused(), false);
     assert.equal(warnings.length, 1);
     assert.ok(!warnings[0]?.includes("secret"));
   }
-  await writeFile(path, JSON.stringify({ paused: true, CONTROL_BOT_TOKEN: "never-persist-this" }));
+  await writeFile(
+    path,
+    JSON.stringify({ paused: true, CONTROL_BOT_TOKEN: "never-persist-this" }),
+  );
   const settings = await SettingsStore.load("default", path);
   await settings.resume();
   assert.deepEqual(JSON.parse(await readFile(path, "utf8")), { paused: false });

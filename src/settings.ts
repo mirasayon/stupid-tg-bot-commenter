@@ -4,7 +4,9 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MAX_STYLE_LENGTH = 1500;
-const settingsPath = fileURLToPath(new URL("../.data/settings.json", import.meta.url));
+const settingsPath = fileURLToPath(
+  new URL("../.data/settings.json", import.meta.url),
+);
 
 interface Settings {
   commentStyle?: string;
@@ -16,7 +18,9 @@ export class StyleValidationError extends Error {}
 function validateStyle(style: string): string {
   const trimmed = style.trim();
   if (!trimmed || trimmed.length > MAX_STYLE_LENGTH) {
-    throw new StyleValidationError(`Стиль должен содержать от 1 до ${MAX_STYLE_LENGTH} символов.`);
+    throw new StyleValidationError(
+      `Стиль должен содержать от 1 до ${MAX_STYLE_LENGTH} символов.`,
+    );
   }
   return trimmed;
 }
@@ -47,7 +51,10 @@ export class SettingsStore {
       if (raw.paused !== undefined && typeof raw.paused !== "boolean") {
         throw new Error("Invalid paused state");
       }
-      if (raw.commentStyle !== undefined && typeof raw.commentStyle !== "string") {
+      if (
+        raw.commentStyle !== undefined &&
+        typeof raw.commentStyle !== "string"
+      ) {
         throw new Error("Invalid style");
       }
       // Explicit allowlist: never retain or serialize arbitrary configuration fields.
@@ -58,7 +65,12 @@ export class SettingsStore {
           : {}),
       };
     } catch (error) {
-      if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) {
+      if (!(
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "ENOENT"
+      )) {
         warn("[settings] Could not load settings; using defaults.");
       }
     }
@@ -100,7 +112,10 @@ export class SettingsStore {
       const temporary = `${this.#path}.${randomUUID()}.tmp`;
       try {
         await mkdir(dirname(this.#path), { recursive: true });
-        await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+        await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, {
+          flag: "wx",
+          mode: 0o600,
+        });
         await rename(temporary, this.#path);
         this.#settings = next;
       } finally {

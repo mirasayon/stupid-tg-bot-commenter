@@ -138,7 +138,9 @@ export function parseGenerated(text: string): GeneratedComments {
 
   if (result.skip === true) {
     if (!Array.isArray(result.comments) || result.comments.length !== 0) {
-      throw new Error("Model skip payload must contain an empty comments array");
+      throw new Error(
+        "Model skip payload must contain an empty comments array",
+      );
     }
     const reason =
       typeof result.reason === "string" && result.reason.trim()
@@ -148,8 +150,12 @@ export function parseGenerated(text: string): GeneratedComments {
     return { comments: [], skipReason: reason };
   }
 
-  if (result.skip !== false || !Array.isArray(result.comments) ||
-      result.comments.length !== 3 || !result.comments.every((item) => typeof item === "string")) {
+  if (
+    result.skip !== false ||
+    !Array.isArray(result.comments) ||
+    result.comments.length !== 3 ||
+    !result.comments.every((item) => typeof item === "string")
+  ) {
     throw new Error("Model payload has an invalid skip/comments shape");
   }
 
@@ -206,17 +212,21 @@ async function requestModel(
     signal: AbortSignal.timeout(config.aiTimeoutMs),
   });
 
-  const body: unknown = await response
-    .json()
-    .catch(() => ({}));
-  const payload = (body && typeof body === "object" ? body : {}) as OpenRouterResponse;
+  const body: unknown = await response.json().catch(() => ({}));
+  const payload = (
+    body && typeof body === "object" ? body : {}
+  ) as OpenRouterResponse;
 
   if (!response.ok || payload.error) {
-    const status = !response.ok ? response.status :
-      (typeof payload.error?.code === "number" ? payload.error.code : 502);
+    const status = !response.ok
+      ? response.status
+      : typeof payload.error?.code === "number"
+        ? payload.error.code
+        : 502;
     const provider = payload.error?.metadata?.provider_name;
     // Provider bodies may echo request data. Keep only bounded diagnostic metadata.
-    const context = typeof provider === "string" ? `; provider=${provider.slice(0, 80)}` : "";
+    const context =
+      typeof provider === "string" ? `; provider=${provider.slice(0, 80)}` : "";
     throw new OpenRouterError(
       `OpenRouter request failed (status=${status}; model=${model}${context})`,
       status,
@@ -235,11 +245,10 @@ async function requestModel(
   return text;
 }
 
-export async function generateComments({
-  channelTitle,
-  postText,
-  previous = [],
-}: GenerateInput, settings: SettingsStore): Promise<GeneratedComments> {
+export async function generateComments(
+  { channelTitle, postText, previous = [] }: GenerateInput,
+  settings: SettingsStore,
+): Promise<GeneratedComments> {
   const style = settings.getCommentStyle();
   const input = [
     `Channel: ${channelTitle}`,

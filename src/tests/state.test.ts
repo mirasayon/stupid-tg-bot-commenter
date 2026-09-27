@@ -7,8 +7,15 @@ test("pending post identity survives recent-cache eviction until expiry", () => 
   const recent = new RecentKeySet(1, 1000);
   const pending = new PendingStore(2, 10_000);
   const item: PendingProposal = {
-    id: "id", channel: { id: { toString: () => "channel" } } as PendingProposal["channel"],
-    postId: 1, postText: "Post", channelTitle: "Channel", comments: [], createdAt: Date.now(),
+    id: "id",
+    channel: {
+      id: { toString: () => "channel" },
+    } as PendingProposal["channel"],
+    postId: 1,
+    postText: "Post",
+    channelTitle: "Channel",
+    comments: [],
+    createdAt: Date.now(),
   };
   pending.set(item);
   recent.hasOrAdd("channel:1");
@@ -26,10 +33,15 @@ test("pending post identity survives recent-cache eviction until expiry", () => 
 test("AI limiter releases failed jobs and reports active/queued work", async () => {
   const ai = new AsyncLimiter(1);
   const release = Promise.withResolvers<void>();
-  const first = ai.run(async () => { await release.promise; throw new Error("failed"); });
+  const first = ai.run(async () => {
+    await release.promise;
+    throw new Error("failed");
+  });
   const failure = assert.rejects(first, /failed/);
   let secondRan = false;
-  const second = ai.run(async () => { secondRan = true; });
+  const second = ai.run(async () => {
+    secondRan = true;
+  });
   assert.equal(ai.active, 1);
   assert.equal(ai.queued, 1);
   assert.equal(secondRan, false);

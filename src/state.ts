@@ -33,7 +33,8 @@ export class PendingStore {
   hasPost(channelId: string, postId: number): boolean {
     this.cleanupExpired();
     for (const item of this.#items.values()) {
-      if (item.channel.id.toString() === channelId && item.postId === postId) return true;
+      if (item.channel.id.toString() === channelId && item.postId === postId)
+        return true;
     }
     return false;
   }

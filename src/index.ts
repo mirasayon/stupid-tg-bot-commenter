@@ -3,7 +3,11 @@ import { Api } from "teleproto";
 import { NewMessage } from "teleproto/events/index.js";
 import type { NewMessageEvent } from "teleproto/events/index.d.ts";
 import { config } from "./config.ts";
-import { createControlBot, registerCommands, sendProposal } from "./control-bot.ts";
+import {
+  createControlBot,
+  registerCommands,
+  sendProposal,
+} from "./control-bot.ts";
 import { generateComments } from "./generator.ts";
 import { SettingsStore } from "./settings.ts";
 import { AsyncLimiter, PendingStore, RecentKeySet } from "./state.ts";
@@ -13,10 +17,15 @@ import { errorMessage } from "./utils.ts";
 
 async function main(): Promise<void> {
   const settings = await SettingsStore.load(config.commentStyle);
-  console.log(`Runtime settings loaded; style=${settings.isCustomStyle() ? "custom" : "default"}; paused=${settings.isPaused()}`);
+  console.log(
+    `Runtime settings loaded; style=${settings.isCustomStyle() ? "custom" : "default"}; paused=${settings.isPaused()}`,
+  );
   const stats = new RuntimeStats();
   const pending = new PendingStore(config.maxPending, config.pendingTtlMs);
-  const recent = new RecentKeySet(config.maxRecentPosts, config.recentPostTtlMs);
+  const recent = new RecentKeySet(
+    config.maxRecentPosts,
+    config.recentPostTtlMs,
+  );
   const ai = new AsyncLimiter(config.maxAiConcurrency);
   // Keep running work deduplicated even if the bounded recent cache evicts its key.
   const inFlight = new Set<string>();
@@ -35,14 +44,22 @@ async function main(): Promise<void> {
       const message = event.message;
       if (!event.isChannel || message.out) return;
       const postText = message.message?.trim() ?? "";
-      if (postText.length < config.minPostChars || message.replies?.comments !== true) return;
+      if (
+        postText.length < config.minPostChars ||
+        message.replies?.comments !== true
+      )
+        return;
       const chat = await message.getChat();
       if (stopping || settings.isPaused()) return;
       if (!(chat instanceof Api.Channel) || !chat.broadcast) return;
 
       const candidate = `${chat.id.toString()}:${message.id}`;
-      if (inFlight.has(candidate) || pending.hasPost(chat.id.toString(), message.id) ||
-          recent.hasOrAdd(candidate)) return;
+      if (
+        inFlight.has(candidate) ||
+        pending.hasPost(chat.id.toString(), message.id) ||
+        recent.hasOrAdd(candidate)
+      )
+        return;
       key = candidate;
       stats.eligiblePosts += 1;
       if (ai.queued >= config.maxAiQueue) {
@@ -53,7 +70,10 @@ async function main(): Promise<void> {
       const generated = await ai.run(async () => {
         if (stopping || settings.isPaused()) return undefined;
         try {
-          return await generateComments({ channelTitle: chat.title, postText }, settings);
+          return await generateComments(
+            { channelTitle: chat.title, postText },
+            settings,
+          );
         } catch (error) {
           stats.aiFailures += 1;
           throw error;
@@ -66,8 +86,13 @@ async function main(): Promise<void> {
         return;
       }
       const item = {
-        id: randomUUID(), channel: chat, postId: message.id, postText,
-        channelTitle: chat.title, comments: generated.comments, createdAt: Date.now(),
+        id: randomUUID(),
+        channel: chat,
+        postId: message.id,
+        postText,
+        channelTitle: chat.title,
+        comments: generated.comments,
+        createdAt: Date.now(),
       };
       pending.set(item);
       try {
@@ -130,16 +155,21 @@ async function main(): Promise<void> {
       return;
     }
     const me = await userClient.getMe();
-    const identity = "username" in me && me.username ? `@${me.username}` : me.id.toString();
+    const identity =
+      "username" in me && me.username ? `@${me.username}` : me.id.toString();
     console.log(`User session connected as ${identity}`);
     if (stopping) return;
     // A new owner must first open the bot before chat-scoped menu registration works.
     await registerCommands(controlBot).catch((error) => {
-      console.warn(`[control] command menu registration failed: ${errorMessage(error)}`);
+      console.warn(
+        `[control] command menu registration failed: ${errorMessage(error)}`,
+      );
     });
     if (stopping) return;
     userClient.addEventHandler(eventHandler, eventBuilder);
-    console.log(`Listener ${settings.isPaused() ? "paused" : "active"}; all subscribed broadcast channels; AI concurrency=${config.maxAiConcurrency}; model=${config.openrouterModel}`);
+    console.log(
+      `Listener ${settings.isPaused() ? "paused" : "active"}; all subscribed broadcast channels; AI concurrency=${config.maxAiConcurrency}; model=${config.openrouterModel}`,
+    );
     polling = controlBot.start({
       drop_pending_updates: true,
       onStart: (info) => console.log(`Control bot started: @${info.username}`),

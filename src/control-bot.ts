@@ -23,7 +23,12 @@ function proposalKeyboard(item: PendingProposal): InlineKeyboard {
     .text("Пропустить", `skip:${item.id}`);
 
   if (item.channel.username) {
-    keyboard.row().url("Открыть пост", `https://t.me/${item.channel.username}/${item.postId}`);
+    keyboard
+      .row()
+      .url(
+        "Открыть пост",
+        `https://t.me/${item.channel.username}/${item.postId}`,
+      );
   }
   return keyboard;
 }
@@ -54,15 +59,18 @@ const help = [
 ].join("\n");
 
 export async function registerCommands(bot: Bot): Promise<void> {
-  await bot.api.setMyCommands([
-    { command: "start", description: "Начать" },
-    { command: "status", description: "Состояние и счётчики" },
-    { command: "settings", description: "Текущие настройки" },
-    { command: "style", description: "Посмотреть или изменить стиль" },
-    { command: "pause", description: "Приостановить новые посты" },
-    { command: "resume", description: "Возобновить новые посты" },
-    { command: "help", description: "Список команд" },
-  ], { scope: { type: "chat", chat_id: config.ownerUserId } });
+  await bot.api.setMyCommands(
+    [
+      { command: "start", description: "Начать" },
+      { command: "status", description: "Состояние и счётчики" },
+      { command: "settings", description: "Текущие настройки" },
+      { command: "style", description: "Посмотреть или изменить стиль" },
+      { command: "pause", description: "Приостановить новые посты" },
+      { command: "resume", description: "Возобновить новые посты" },
+      { command: "help", description: "Список команд" },
+    ],
+    { scope: { type: "chat", chat_id: config.ownerUserId } },
+  );
 }
 
 export function createControlBot(
@@ -75,12 +83,14 @@ export function createControlBot(
   const bot = new Bot(config.controlBotToken);
   const busy = new Set<string>();
   const operations = new Set<Promise<void>>();
-  const state = (): string => settings.isPaused() ? "пауза" : "работает";
-  const styleSource = (): string => settings.isCustomStyle() ? "свой" : "по умолчанию";
+  const state = (): string => (settings.isPaused() ? "пауза" : "работает");
+  const styleSource = (): string =>
+    settings.isCustomStyle() ? "свой" : "по умолчанию";
 
   bot.use(async (ctx, next) => {
     if (ctx.from?.id !== config.ownerUserId || ctx.chat?.type !== "private") {
-      if (ctx.callbackQuery) await ctx.answerCallbackQuery().catch(() => undefined);
+      if (ctx.callbackQuery)
+        await ctx.answerCallbackQuery().catch(() => undefined);
       return;
     }
     await next();
@@ -98,7 +108,9 @@ export function createControlBot(
 
   bot.command("start", async (ctx) => {
     await registerCommands(bot).catch((error) => {
-      console.warn(`[control] command menu registration failed: ${errorMessage(error)}`);
+      console.warn(
+        `[control] command menu registration failed: ${errorMessage(error)}`,
+      );
     });
     await ctx.reply(help);
   });
@@ -106,42 +118,48 @@ export function createControlBot(
 
   bot.command("status", async (ctx) => {
     const minutes = Math.floor(process.uptime() / 60);
-    await ctx.reply([
-      `Статус: ${state()}`,
-      `Аптайм: ${Math.floor(minutes / 60)}ч ${minutes % 60}м`,
-      `Ожидают решения: ${store.size}`,
-      `AI: работает ${ai.active} / в очереди ${ai.queued} / лимит ${config.maxAiConcurrency}`,
-      `Модель: ${config.openrouterModel}`,
-      `Стиль: ${styleSource()}`,
-      "",
-      "За сессию:",
-      `Подходящих постов: ${stats.eligiblePosts}`,
-      `Предложений: ${stats.proposals}`,
-      `Пропущено моделью: ${stats.modelSkips}`,
-      `Очередь заполнена: ${stats.queueFullSkips}`,
-      `Отправлено: ${stats.commentsSent}`,
-      `Пропущено вручную: ${stats.manualSkips}`,
-      `Ошибок AI: ${stats.aiFailures}`,
-      `Повторных генераций: ${stats.regenerations} / ошибок: ${stats.regenerationFailures}`,
-    ].join("\n"));
+    await ctx.reply(
+      [
+        `Статус: ${state()}`,
+        `Аптайм: ${Math.floor(minutes / 60)}ч ${minutes % 60}м`,
+        `Ожидают решения: ${store.size}`,
+        `AI: работает ${ai.active} / в очереди ${ai.queued} / лимит ${config.maxAiConcurrency}`,
+        `Модель: ${config.openrouterModel}`,
+        `Стиль: ${styleSource()}`,
+        "",
+        "За сессию:",
+        `Подходящих постов: ${stats.eligiblePosts}`,
+        `Предложений: ${stats.proposals}`,
+        `Пропущено моделью: ${stats.modelSkips}`,
+        `Очередь заполнена: ${stats.queueFullSkips}`,
+        `Отправлено: ${stats.commentsSent}`,
+        `Пропущено вручную: ${stats.manualSkips}`,
+        `Ошибок AI: ${stats.aiFailures}`,
+        `Повторных генераций: ${stats.regenerations} / ошибок: ${stats.regenerationFailures}`,
+      ].join("\n"),
+    );
   });
 
   bot.command("settings", async (ctx) => {
-    await ctx.reply([
-      `Статус: ${state()}`,
-      `Модель: ${config.openrouterModel}`,
-      `AI: параллельно ${config.maxAiConcurrency}, очередь ${config.maxAiQueue}`,
-      `Ожидающие: до ${config.maxPending}, срок ${config.pendingTtlMs / 60_000} мин`,
-      `Текст поста: от ${config.minPostChars}, в AI до ${config.maxPostChars} символов`,
-      `Таймаут AI: ${config.aiTimeoutMs / 1000}с, повторов: ${config.aiRetries}`,
-      `\nСтиль (${styleSource()}):\n${settings.getCommentStyle()}`,
-    ].join("\n"));
+    await ctx.reply(
+      [
+        `Статус: ${state()}`,
+        `Модель: ${config.openrouterModel}`,
+        `AI: параллельно ${config.maxAiConcurrency}, очередь ${config.maxAiQueue}`,
+        `Ожидающие: до ${config.maxPending}, срок ${config.pendingTtlMs / 60_000} мин`,
+        `Текст поста: от ${config.minPostChars}, в AI до ${config.maxPostChars} символов`,
+        `Таймаут AI: ${config.aiTimeoutMs / 1000}с, повторов: ${config.aiRetries}`,
+        `\nСтиль (${styleSource()}):\n${settings.getCommentStyle()}`,
+      ].join("\n"),
+    );
   });
 
   bot.command("style", async (ctx) => {
     const style = ctx.match.trim();
     if (!style) {
-      await ctx.reply(`Текущий стиль (${styleSource()}):\n\n${settings.getCommentStyle()}`);
+      await ctx.reply(
+        `Текущий стиль (${styleSource()}):\n\n${settings.getCommentStyle()}`,
+      );
       return;
     }
     try {
@@ -149,11 +167,16 @@ export function createControlBot(
       else await settings.setCommentStyle(style);
     } catch (error) {
       console.error(`[settings] style update failed: ${errorMessage(error)}`);
-      await ctx.reply(error instanceof StyleValidationError
-        ? error.message : "Не удалось сохранить стиль. Настройки не изменены.");
+      await ctx.reply(
+        error instanceof StyleValidationError
+          ? error.message
+          : "Не удалось сохранить стиль. Настройки не изменены.",
+      );
       return;
     }
-    await ctx.reply(`Стиль сохранён (${styleSource()}). Применится к следующей генерации.`);
+    await ctx.reply(
+      `Стиль сохранён (${styleSource()}). Применится к следующей генерации.`,
+    );
   });
 
   bot.command(["pause", "resume"], async (ctx) => {
@@ -166,9 +189,11 @@ export function createControlBot(
       await ctx.reply("Не удалось сохранить состояние. Настройки не изменены.");
       return;
     }
-    await ctx.reply(pause
-      ? "Пауза. Ожидающие предложения доступны."
-      : "Обработка новых постов возобновлена.");
+    await ctx.reply(
+      pause
+        ? "Пауза. Ожидающие предложения доступны."
+        : "Обработка новых постов возобновлена.",
+    );
   });
 
   bot.callbackQuery(/^(send|regen|skip):([^:]+)(?::([0-2]))?$/, async (ctx) => {
@@ -189,7 +214,10 @@ export function createControlBot(
       await ctx.editMessageReplyMarkup().catch(() => undefined);
       return;
     }
-    if (action === "send" && (index === undefined || !item.comments[Number(index)])) {
+    if (
+      action === "send" &&
+      (index === undefined || !item.comments[Number(index)])
+    ) {
       await answer("Вариант не найден");
       return;
     }
@@ -199,12 +227,21 @@ export function createControlBot(
     }
 
     busy.add(id);
-    const edit = async (proposal: PendingProposal, note = "", controls = true): Promise<boolean> => {
+    const edit = async (
+      proposal: PendingProposal,
+      note = "",
+      controls = true,
+    ): Promise<boolean> => {
       try {
-        await ctx.editMessageText(`${proposalText(proposal)}${note ? `\n\n${escapeHtml(note)}` : ""}`, {
-          parse_mode: "HTML",
-          reply_markup: controls ? proposalKeyboard(proposal) : new InlineKeyboard(),
-        });
+        await ctx.editMessageText(
+          `${proposalText(proposal)}${note ? `\n\n${escapeHtml(note)}` : ""}`,
+          {
+            parse_mode: "HTML",
+            reply_markup: controls
+              ? proposalKeyboard(proposal)
+              : new InlineKeyboard(),
+          },
+        );
         return true;
       } catch (error) {
         console.error(`[control] proposal edit failed: ${errorMessage(error)}`);
@@ -217,7 +254,7 @@ export function createControlBot(
         store.delete(id);
         stats.manualSkips += 1;
         await answer("Пропущено");
-        if (!await edit(item, "Пропущено", false)) {
+        if (!(await edit(item, "Пропущено", false))) {
           await ctx.editMessageReplyMarkup().catch(() => undefined);
         }
         return;
@@ -236,12 +273,15 @@ export function createControlBot(
         } catch (error) {
           store.set({ ...item, createdAt: Date.now() });
           console.error(`[control] send failed: ${errorMessage(error)}`);
-          await edit(item, "Отправка не подтверждена. Проверьте пост перед повторной попыткой.");
+          await edit(
+            item,
+            "Отправка не подтверждена. Проверьте пост перед повторной попыткой.",
+          );
           return;
         }
         // Once Telegram accepts the comment, UI errors must never restore it.
         stats.commentsSent += 1;
-        if (!await edit(item, `Отправлено: ${comment}`, false)) {
+        if (!(await edit(item, `Отправлено: ${comment}`, false))) {
           await ctx.editMessageReplyMarkup().catch(() => undefined);
         }
         return;
@@ -249,11 +289,16 @@ export function createControlBot(
 
       // Reserve a shared AI slot before awaiting callback acknowledgement.
       stats.regenerations += 1;
-      const generation = ai.run(() => generateComments({
-        channelTitle: item.channelTitle,
-        postText: item.postText,
-        previous: item.comments,
-      }, settings));
+      const generation = ai.run(() =>
+        generateComments(
+          {
+            channelTitle: item.channelTitle,
+            postText: item.postText,
+            previous: item.comments,
+          },
+          settings,
+        ),
+      );
       // Attach rejection handling immediately, including while answering the callback.
       const result = generation.then(
         (generated) => ({ generated }),
@@ -263,21 +308,32 @@ export function createControlBot(
       const outcome = await result;
       if ("error" in outcome) {
         stats.regenerationFailures += 1;
-        console.error(`[control] regeneration failed: ${errorMessage(outcome.error)}`);
+        console.error(
+          `[control] regeneration failed: ${errorMessage(outcome.error)}`,
+        );
         store.set({ ...item, createdAt: Date.now() });
-        await edit(item, "Не удалось обновить варианты. Можно выбрать прежние или повторить.");
+        await edit(
+          item,
+          "Не удалось обновить варианты. Можно выбрать прежние или повторить.",
+        );
         return;
       }
       const generated = outcome.generated;
       if (generated.comments.length === 0) {
         store.delete(id);
         stats.modelSkips += 1;
-        if (!await edit(item, "Пропущено моделью: неподходящий пост", false)) {
+        if (
+          !(await edit(item, "Пропущено моделью: неподходящий пост", false))
+        ) {
           await ctx.editMessageReplyMarkup().catch(() => undefined);
         }
         return;
       }
-      const updated = { ...item, comments: generated.comments, createdAt: Date.now() };
+      const updated = {
+        ...item,
+        comments: generated.comments,
+        createdAt: Date.now(),
+      };
       // Commit new choices only if Telegram displayed them; otherwise retain old choices.
       if (await edit(updated)) store.set(updated);
       else store.set({ ...item, createdAt: Date.now() });
@@ -287,16 +343,26 @@ export function createControlBot(
   });
 
   bot.on("callback_query:data", async (ctx) => {
-    await ctx.answerCallbackQuery({ text: "Кнопка больше неактуальна" }).catch(() => undefined);
+    await ctx
+      .answerCallbackQuery({ text: "Кнопка больше неактуальна" })
+      .catch(() => undefined);
   });
 
   bot.catch((error) => {
     console.error(`[control] ${errorMessage(error.error)}`);
   });
-  return { bot, drain: async () => { await Promise.all(operations); } };
+  return {
+    bot,
+    drain: async () => {
+      await Promise.all(operations);
+    },
+  };
 }
 
-export async function sendProposal(bot: Bot, item: PendingProposal): Promise<void> {
+export async function sendProposal(
+  bot: Bot,
+  item: PendingProposal,
+): Promise<void> {
   await bot.api.sendMessage(config.ownerUserId, proposalText(item), {
     parse_mode: "HTML",
     reply_markup: proposalKeyboard(item),

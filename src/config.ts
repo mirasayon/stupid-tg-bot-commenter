@@ -33,7 +33,12 @@ function normalizedUrl(name: string, fallback: string): string {
 }
 
 export const config = Object.freeze({
-  telegramApiId: integer("TELEGRAM_API_ID", undefined, 1, Number.MAX_SAFE_INTEGER),
+  telegramApiId: integer(
+    "TELEGRAM_API_ID",
+    undefined,
+    1,
+    Number.MAX_SAFE_INTEGER,
+  ),
   telegramApiHash: required("TELEGRAM_API_HASH"),
   telegramSession: required("TELEGRAM_SESSION"),
   controlBotToken: required("CONTROL_BOT_TOKEN"),

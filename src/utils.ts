@@ -2,7 +2,10 @@ export function errorMessage(error: unknown): string {
   let message = error instanceof Error ? error.message : String(error);
   for (const [name, value] of Object.entries(process.env)) {
     const secret = value?.trim();
-    if (secret && /TOKEN|SECRET|PASSWORD|API_KEY|API_HASH|TELEGRAM_SESSION/i.test(name)) {
+    if (
+      secret &&
+      /TOKEN|SECRET|PASSWORD|API_KEY|API_HASH|TELEGRAM_SESSION/i.test(name)
+    ) {
       message = message.replaceAll(secret, "[redacted]");
     }
   }
