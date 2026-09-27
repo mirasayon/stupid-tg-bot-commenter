@@ -50,7 +50,7 @@ type OpenRouterResponse = {
 
 class OpenRouterError extends Error {
   readonly status: number;
-  readonly retryAfterMs?: number;
+  readonly retryAfterMs: number | undefined;
 
   constructor(message: string, status: number, retryAfterMs?: number) {
     super(message);
