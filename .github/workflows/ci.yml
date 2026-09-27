@@ -26,6 +26,8 @@ jobs:
 
       - run: pnpm run typecheck
 
+      - run: pnpm test
+
   deploy:
     name: Deploy production
     needs: check

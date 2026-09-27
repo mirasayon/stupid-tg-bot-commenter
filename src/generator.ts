@@ -1,4 +1,5 @@
 import { config } from "./config.ts";
+import type { SettingsStore } from "./settings.ts";
 import { compactWhitespace, errorMessage, sleep } from "./utils.ts";
 
 export interface GeneratedComments {
@@ -32,7 +33,6 @@ Rules:
 `.trim();
 
 type OpenRouterResponse = {
-  model?: string;
   choices?: Array<{
     finish_reason?: string | null;
     message?: {
@@ -40,10 +40,9 @@ type OpenRouterResponse = {
     };
   }>;
   error?: {
-    message?: string;
+    code?: number;
     metadata?: {
       provider_name?: string;
-      raw?: string;
     };
   };
 };
@@ -107,12 +106,7 @@ function cleanJson(text: string): string {
     .replace(/\s*\`\`\`$/i, "")
     .trim();
 
-  const start = withoutFence.indexOf("{");
-  const end = withoutFence.lastIndexOf("}");
-
-  return start >= 0 && end > start
-    ? withoutFence.slice(start, end + 1)
-    : withoutFence;
+  return withoutFence;
 }
 
 function normalizeComment(value: string): string {
@@ -122,14 +116,14 @@ function normalizeComment(value: string): string {
     .trim();
 }
 
-function parseGenerated(text: string): GeneratedComments {
+export function parseGenerated(text: string): GeneratedComments {
   const raw = cleanJson(text);
   let parsed: unknown;
 
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error(`Model returned invalid JSON: ${raw.slice(0, 300)}`);
+    throw new Error("Model returned invalid JSON");
   }
 
   if (!parsed || typeof parsed !== "object") {
@@ -143,6 +137,9 @@ function parseGenerated(text: string): GeneratedComments {
   };
 
   if (result.skip === true) {
+    if (!Array.isArray(result.comments) || result.comments.length !== 0) {
+      throw new Error("Model skip payload must contain an empty comments array");
+    }
     const reason =
       typeof result.reason === "string" && result.reason.trim()
         ? result.reason.trim()
@@ -151,7 +148,8 @@ function parseGenerated(text: string): GeneratedComments {
     return { comments: [], skipReason: reason };
   }
 
-  if (result.skip !== false || !Array.isArray(result.comments)) {
+  if (result.skip !== false || !Array.isArray(result.comments) ||
+      result.comments.length !== 3 || !result.comments.every((item) => typeof item === "string")) {
     throw new Error("Model payload has an invalid skip/comments shape");
   }
 
@@ -185,6 +183,7 @@ async function requestModel(
   input: string,
   maxCompletionTokens: number,
   model: string,
+  style: string,
 ): Promise<string> {
   const response = await fetch(`${config.openrouterBaseUrl}/chat/completions`, {
     method: "POST",
@@ -198,47 +197,38 @@ async function requestModel(
       messages: [
         {
           role: "system",
-          content: `${instructions}\n\nPreferred style: ${config.commentStyle}`,
+          content: `${instructions}\n\nPreferred style: ${style}`,
         },
         { role: "user", content: input },
       ],
-      provider: {
-        allow_fallbacks: true,
-      },
       max_tokens: maxCompletionTokens,
     }),
     signal: AbortSignal.timeout(config.aiTimeoutMs),
   });
 
-  const payload = (await response
+  const body: unknown = await response
     .json()
-    .catch(() => ({}))) as OpenRouterResponse;
+    .catch(() => ({}));
+  const payload = (body && typeof body === "object" ? body : {}) as OpenRouterResponse;
 
-  if (!response.ok) {
-    const detail = payload.error?.message?.trim();
-    const provider = payload.error?.metadata?.provider_name?.trim();
-    const raw = payload.error?.metadata?.raw?.trim();
-    const extra = [
-      detail,
-      provider ? `provider=${provider}` : "",
-      raw && raw !== detail ? raw.slice(0, 300) : "",
-    ]
-      .filter(Boolean)
-      .join("; ");
-
+  if (!response.ok || payload.error) {
+    const status = !response.ok ? response.status :
+      (typeof payload.error?.code === "number" ? payload.error.code : 502);
+    const provider = payload.error?.metadata?.provider_name;
+    // Provider bodies may echo request data. Keep only bounded diagnostic metadata.
+    const context = typeof provider === "string" ? `; provider=${provider.slice(0, 80)}` : "";
     throw new OpenRouterError(
-      `OpenRouter request failed (${response.status})${extra ? `: ${extra}` : ""}`,
-      response.status,
+      `OpenRouter request failed (status=${status}; model=${model}${context})`,
+      status,
       parseRetryAfter(response.headers.get("retry-after")),
     );
   }
 
   const text = modelText(payload);
   if (!text) {
-    const responseModel = payload.model ?? model;
-    const finishReason = payload.choices?.[0]?.finish_reason ?? "unknown";
+    const finishReason = payload.choices?.[0]?.finish_reason;
     throw new Error(
-      `OpenRouter returned no text response (model=${responseModel}, finish_reason=${finishReason})`,
+      `OpenRouter returned no text response (model=${model}, finish_reason=${typeof finishReason === "string" ? finishReason.slice(0, 40) : "unknown"})`,
     );
   }
 
@@ -249,7 +239,8 @@ export async function generateComments({
   channelTitle,
   postText,
   previous = [],
-}: GenerateInput): Promise<GeneratedComments> {
+}: GenerateInput, settings: SettingsStore): Promise<GeneratedComments> {
+  const style = settings.getCommentStyle();
   const input = [
     `Channel: ${channelTitle}`,
     "Telegram post:",
@@ -268,7 +259,7 @@ export async function generateComments({
       const maxCompletionTokens = Math.min(1024 * 2 ** attempt, 4096);
       const model = modelForAttempt(attempt);
       return parseGenerated(
-        await requestModel(input, maxCompletionTokens, model),
+        await requestModel(input, maxCompletionTokens, model, style),
       );
     } catch (error) {
       lastError = error;

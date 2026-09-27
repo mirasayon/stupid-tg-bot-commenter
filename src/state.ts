@@ -30,6 +30,14 @@ export class PendingStore {
     return this.#items.get(id);
   }
 
+  hasPost(channelId: string, postId: number): boolean {
+    this.cleanupExpired();
+    for (const item of this.#items.values()) {
+      if (item.channel.id.toString() === channelId && item.postId === postId) return true;
+    }
+    return false;
+  }
+
   set(item: PendingProposal): void {
     this.cleanupExpired();
     this.#items.delete(item.id);
@@ -75,6 +83,10 @@ export class RecentKeySet {
     return this.#items.size;
   }
 
+  delete(key: string): void {
+    this.#items.delete(key);
+  }
+
   hasOrAdd(key: string, now = Date.now()): boolean {
     this.cleanupExpired(now);
     if (this.#items.has(key)) return true;
@@ -107,6 +119,10 @@ export class AsyncLimiter {
 
   get queued(): number {
     return this.#waiters.length;
+  }
+
+  get active(): number {
+    return this.#active;
   }
 
   async run<T>(task: () => Promise<T>): Promise<T> {

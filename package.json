@@ -12,6 +12,7 @@
     "dev": "node --env-file=.env.development ./src/index.ts",
     "tg:login": "node --env-file=.env ./src/login.ts",
     "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test src/tests/*.test.ts",
     "typecheck:watch": "tsc --watch -p tsconfig.json",
     "start": "node --env-file=.env.production ./src/index.ts"
   },
