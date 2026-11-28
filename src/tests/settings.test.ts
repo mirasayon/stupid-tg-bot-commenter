@@ -52,6 +52,7 @@ test("invalid settings safely fall back without echoing file contents", async (t
     "null",
     "[]",
     '{"paused":"yes"}',
+    '{"autoPost":"on"}',
     '{"commentStyle":42}',
     '{"commentStyle":"  "}',
     JSON.stringify({ commentStyle: "x".repeat(1501) }),
@@ -63,6 +64,7 @@ test("invalid settings safely fall back without echoing file contents", async (t
     );
     assert.equal(settings.getCommentStyle(), "default");
     assert.equal(settings.isPaused(), false);
+    assert.equal(settings.isAutoPostEnabled(), false);
     assert.equal(warnings.length, 1);
     assert.ok(!warnings[0]?.includes("secret"));
   }
@@ -114,4 +116,28 @@ test("channel choices persist across concurrent changes and style reset", async 
     true,
   );
   assert.throws(() => loaded.toggleChannel("bad"));
+});
+
+test("automatic posting is opt-in and persists across restarts", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "commenter-autopost-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, "settings.json");
+  await writeFile(path, '{"paused":true}');
+  const settings = await SettingsStore.load("default", path);
+  assert.equal(settings.isAutoPostEnabled(), false);
+
+  await Promise.all([
+    settings.setAutoPost(true),
+    settings.toggleChannel("123"),
+  ]);
+  const enabled = await SettingsStore.load("default", path);
+  assert.equal(enabled.isAutoPostEnabled(), true);
+  assert.equal(enabled.isPaused(), true);
+  assert.equal(enabled.isChannelEnabled("123"), false);
+
+  await enabled.setAutoPost(false);
+  assert.equal(
+    (await SettingsStore.load("default", path)).isAutoPostEnabled(),
+    false,
+  );
 });

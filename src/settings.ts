@@ -11,6 +11,7 @@ const settingsPath = fileURLToPath(
 interface Settings {
   commentStyle?: string;
   paused: boolean;
+  autoPost?: boolean;
   disabledChannels?: string[];
 }
 
@@ -52,6 +53,9 @@ export class SettingsStore {
       if (raw.paused !== undefined && typeof raw.paused !== "boolean") {
         throw new Error("Invalid paused state");
       }
+      if (raw.autoPost !== undefined && typeof raw.autoPost !== "boolean") {
+        throw new Error("Invalid automatic posting state");
+      }
       if (
         raw.commentStyle !== undefined &&
         typeof raw.commentStyle !== "string"
@@ -71,6 +75,9 @@ export class SettingsStore {
       // Explicit allowlist: never retain or serialize arbitrary configuration fields.
       store.#settings = {
         paused: raw.paused === true,
+        ...(typeof raw.autoPost === "boolean"
+          ? { autoPost: raw.autoPost }
+          : {}),
         ...(Array.isArray(raw.disabledChannels)
           ? { disabledChannels: [...new Set(raw.disabledChannels as string[])] }
           : {}),
@@ -101,6 +108,14 @@ export class SettingsStore {
 
   isPaused(): boolean {
     return this.#settings.paused;
+  }
+
+  isAutoPostEnabled(): boolean {
+    return this.#settings.autoPost === true;
+  }
+
+  setAutoPost(autoPost: boolean): Promise<void> {
+    return this.update((current) => ({ ...current, autoPost }));
   }
 
   isChannelEnabled(id: string): boolean {
