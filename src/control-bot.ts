@@ -1,4 +1,5 @@
 import { Bot, InlineKeyboard } from "grammy";
+import { Api } from "teleproto";
 import type { TelegramClient } from "teleproto";
 import { config } from "./config.ts";
 import { generateComments } from "./generator.ts";
@@ -50,6 +51,7 @@ const help = [
   "Публикация — только по кнопке 1 / 2 / 3.",
   "/status — состояние и счётчики",
   "/settings — текущие настройки",
+  "/channels — включить или отключить каналы",
   "/style — текущий стиль",
   "/style <текст> — изменить стиль",
   "/style reset — вернуть стиль по умолчанию",
@@ -64,6 +66,7 @@ export async function registerCommands(bot: Bot): Promise<void> {
       { command: "start", description: "Начать" },
       { command: "status", description: "Состояние и счётчики" },
       { command: "settings", description: "Текущие настройки" },
+      { command: "channels", description: "Выбрать каналы" },
       { command: "style", description: "Посмотреть или изменить стиль" },
       { command: "pause", description: "Приостановить новые посты" },
       { command: "resume", description: "Возобновить новые посты" },
@@ -74,7 +77,7 @@ export async function registerCommands(bot: Bot): Promise<void> {
 }
 
 export function createControlBot(
-  client: Pick<TelegramClient, "sendMessage">,
+  client: Pick<TelegramClient, "sendMessage" | "getDialogs">,
   store: PendingStore,
   settings: SettingsStore,
   ai: AsyncLimiter,
@@ -115,6 +118,78 @@ export function createControlBot(
     await ctx.reply(help);
   });
   bot.command("help", (ctx) => ctx.reply(help));
+
+  const loadChannels = async () => {
+    const dialogs = await client.getDialogs({});
+    return dialogs
+      .map((dialog) => dialog.entity)
+      .filter(
+        (entity): entity is Api.Channel =>
+          entity instanceof Api.Channel && entity.broadcast === true,
+      );
+  };
+  const channelPage = (channels: Api.Channel[], page: number) => {
+    const pages = Math.max(1, Math.ceil(channels.length / 10));
+    page = Math.min(page, pages - 1);
+    const keyboard = new InlineKeyboard();
+    for (const channel of channels.slice(page * 10, page * 10 + 10)) {
+      const id = channel.id.toString();
+      keyboard
+        .text(
+          `${settings.isChannelEnabled(id) ? "✅" : "⛔"} ${compact(channel.title, 45)}`,
+          `channel:${id}:${page}`,
+        )
+        .row();
+    }
+    if (page > 0) keyboard.text("←", `channels:${page - 1}`);
+    if (page + 1 < pages) keyboard.text("→", `channels:${page + 1}`);
+    return {
+      text: channels.length
+        ? `Каналы (${page + 1}/${pages}). Нажмите, чтобы изменить настройку.\n✅ — включён, ⛔ — отключён.`
+        : "Подписанные каналы не найдены.",
+      keyboard,
+    };
+  };
+
+  bot.command("channels", async (ctx) => {
+    try {
+      const page = channelPage(await loadChannels(), 0);
+      await ctx.reply(page.text, { reply_markup: page.keyboard });
+    } catch (error) {
+      console.error(`[control] channels failed: ${errorMessage(error)}`);
+      await ctx.reply("Не удалось загрузить каналы. Попробуйте позже.");
+    }
+  });
+
+  bot.callbackQuery(
+    /^(?:channels:(\d+)|channel:([1-9]\d{0,19}):(\d+))$/,
+    async (ctx) => {
+      const id = ctx.match[2];
+      const pageNumber = Number(ctx.match[1] ?? ctx.match[3]);
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      try {
+        const channels = await loadChannels();
+        if (id) {
+          if (!channels.some((channel) => channel.id.toString() === id)) {
+            await ctx.reply(
+              "Канал больше не найден. Откройте /channels заново.",
+            );
+            return;
+          }
+          await settings.toggleChannel(id);
+        }
+        const page = channelPage(channels, pageNumber);
+        await ctx.editMessageText(page.text, { reply_markup: page.keyboard });
+      } catch (error) {
+        console.error(
+          `[control] channel update failed: ${errorMessage(error)}`,
+        );
+        await ctx.reply(
+          "Не удалось обновить список каналов. Откройте /channels заново.",
+        );
+      }
+    },
+  );
 
   bot.command("status", async (ctx) => {
     const minutes = Math.floor(process.uptime() / 60);
@@ -212,6 +287,13 @@ export function createControlBot(
     if (!item) {
       await answer("Предложение истекло или уже обработано");
       await ctx.editMessageReplyMarkup().catch(() => undefined);
+      return;
+    }
+    if (
+      action !== "skip" &&
+      !settings.isChannelEnabled(item.channel.id.toString())
+    ) {
+      await answer("Канал отключён. Включите его через /channels.");
       return;
     }
     if (

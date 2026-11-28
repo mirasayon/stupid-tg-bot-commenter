@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import type { Update } from "grammy/types";
+import { Api } from "teleproto";
 import type { TelegramClient } from "teleproto";
 import { SettingsStore } from "../settings.ts";
 import { AsyncLimiter, PendingStore } from "../state.ts";
@@ -46,7 +47,7 @@ function command(text: string, owner = true, privateChat = true): Update {
   };
 }
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, channels: Api.Channel[] = []) {
   const dir = await mkdtemp(join(tmpdir(), "commenter-control-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   t.mock.method(console, "error", () => undefined);
@@ -61,7 +62,10 @@ async function fixture(t: TestContext) {
     async () => ({}) as Awaited<ReturnType<TelegramClient["sendMessage"]>>,
   );
   const control = createControlBot(
-    { sendMessage: send },
+    {
+      sendMessage: send,
+      getDialogs: async () => channels.map((entity) => ({ entity })) as never,
+    },
     store,
     settings,
     ai,
@@ -101,7 +105,7 @@ async function fixture(t: TestContext) {
   });
   const item: PendingProposal = {
     id: "proposal",
-    channel: {} as PendingProposal["channel"],
+    channel: { id: { toString: () => "1234" } } as PendingProposal["channel"],
     postId: 1,
     postText: "Some post",
     channelTitle: "Channel",
@@ -151,6 +155,35 @@ test("only owner private commands change settings; style and pause apply immedia
   await f.handle(command("/resume"));
   assert.equal(f.settings.getCommentStyle(), "default");
   assert.equal(f.settings.isPaused(), false);
+});
+
+test("channel controls persist selection and prevent sending disabled proposals", async (t) => {
+  const channel = Object.assign(
+    Object.create(Api.Channel.prototype) as Api.Channel,
+    {
+      id: { toString: () => "1234" },
+      title: "Channel",
+      broadcast: true,
+    },
+  );
+  const f = await fixture(t, [channel]);
+  await f.handle(command("/channels", false));
+  assert.equal(f.calls.length, 0);
+  await f.handle(command("/channels"));
+  assert.match(
+    JSON.stringify(f.calls.at(-1)?.payload.reply_markup),
+    /✅ Channel/,
+  );
+  await f.handle(callback("channel:1234:0"));
+  assert.equal(f.settings.isChannelEnabled("1234"), false);
+  await f.handle(callback("send:proposal:0"));
+  await f.handle(callback("regen:proposal"));
+  assert.equal(f.send.mock.callCount(), 0);
+  assert.equal(f.stats.regenerations, 0);
+  assert.equal(f.store.size, 1);
+  await f.handle(callback("channel:1234:0"));
+  await f.handle(callback("send:proposal:0"));
+  assert.equal(f.send.mock.callCount(), 1);
 });
 
 test("successful sends stay consumed even when Telegram UI edits fail", async (t) => {

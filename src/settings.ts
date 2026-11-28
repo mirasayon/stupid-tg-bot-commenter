@@ -11,6 +11,7 @@ const settingsPath = fileURLToPath(
 interface Settings {
   commentStyle?: string;
   paused: boolean;
+  disabledChannels?: string[];
 }
 
 export class StyleValidationError extends Error {}
@@ -57,9 +58,22 @@ export class SettingsStore {
       ) {
         throw new Error("Invalid style");
       }
+      if (
+        raw.disabledChannels !== undefined &&
+        (!Array.isArray(raw.disabledChannels) ||
+          !raw.disabledChannels.every(
+            (id: unknown) =>
+              typeof id === "string" && /^[1-9]\d{0,19}$/.test(id),
+          ))
+      ) {
+        throw new Error("Invalid disabled channels");
+      }
       // Explicit allowlist: never retain or serialize arbitrary configuration fields.
       store.#settings = {
         paused: raw.paused === true,
+        ...(Array.isArray(raw.disabledChannels)
+          ? { disabledChannels: [...new Set(raw.disabledChannels as string[])] }
+          : {}),
         ...(typeof raw.commentStyle === "string"
           ? { commentStyle: validateStyle(raw.commentStyle) }
           : {}),
@@ -89,13 +103,27 @@ export class SettingsStore {
     return this.#settings.paused;
   }
 
+  isChannelEnabled(id: string): boolean {
+    return !this.#settings.disabledChannels?.includes(id);
+  }
+
+  toggleChannel(id: string): Promise<void> {
+    if (!/^[1-9]\d{0,19}$/.test(id)) throw new Error("Invalid channel ID");
+    return this.update((current) => {
+      const disabled = new Set(current.disabledChannels ?? []);
+      if (disabled.has(id)) disabled.delete(id);
+      else disabled.add(id);
+      return { ...current, disabledChannels: [...disabled] };
+    });
+  }
+
   async setCommentStyle(style: string): Promise<void> {
     const commentStyle = validateStyle(style);
     await this.update((current) => ({ ...current, commentStyle }));
   }
 
   resetCommentStyle(): Promise<void> {
-    return this.update((current) => ({ paused: current.paused }));
+    return this.update(({ commentStyle: _style, ...current }) => current);
   }
 
   pause(): Promise<void> {

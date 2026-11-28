@@ -91,3 +91,27 @@ test("invalid styles and failed writes do not change memory; later writes recove
   await settings.setCommentStyle("x".repeat(MAX_STYLE_LENGTH));
   assert.equal(settings.getCommentStyle().length, MAX_STYLE_LENGTH);
 });
+
+test("channel choices persist across concurrent changes and style reset", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "commenter-channels-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, "settings.json");
+  const settings = await SettingsStore.load("default", path);
+  assert.equal(settings.isChannelEnabled("123"), true);
+  await Promise.all([
+    settings.toggleChannel("123"),
+    settings.toggleChannel("456"),
+    settings.setCommentStyle("custom"),
+  ]);
+  await settings.resetCommentStyle();
+  const loaded = await SettingsStore.load("default", path);
+  assert.equal(loaded.isChannelEnabled("123"), false);
+  assert.equal(loaded.isChannelEnabled("456"), false);
+  assert.equal(loaded.isChannelEnabled("789"), true);
+  await loaded.toggleChannel("123");
+  assert.equal(
+    (await SettingsStore.load("default", path)).isChannelEnabled("123"),
+    true,
+  );
+  assert.throws(() => loaded.toggleChannel("bad"));
+});

@@ -52,6 +52,7 @@ async function main(): Promise<void> {
       const chat = await message.getChat();
       if (stopping || settings.isPaused()) return;
       if (!(chat instanceof Api.Channel) || !chat.broadcast) return;
+      if (!settings.isChannelEnabled(chat.id.toString())) return;
 
       const candidate = `${chat.id.toString()}:${message.id}`;
       if (
@@ -68,7 +69,12 @@ async function main(): Promise<void> {
       }
       inFlight.add(key);
       const generated = await ai.run(async () => {
-        if (stopping || settings.isPaused()) return undefined;
+        if (
+          stopping ||
+          settings.isPaused() ||
+          !settings.isChannelEnabled(chat.id.toString())
+        )
+          return undefined;
         try {
           return await generateComments(
             { channelTitle: chat.title, postText },
@@ -79,7 +85,7 @@ async function main(): Promise<void> {
           throw error;
         }
       });
-      if (!generated) return;
+      if (!generated || !settings.isChannelEnabled(chat.id.toString())) return;
       if (generated.comments.length === 0) {
         stats.modelSkips += 1;
         completed = true;
