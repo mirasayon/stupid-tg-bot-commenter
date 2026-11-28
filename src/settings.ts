@@ -29,6 +29,7 @@ function validateStyle(style: string): string {
 
 export class SettingsStore {
   #settings: Settings = { paused: false };
+  #autoPostRevision = 0;
   #writes: Promise<void> = Promise.resolve();
   readonly #path: string;
   readonly #defaultStyle: string;
@@ -114,6 +115,10 @@ export class SettingsStore {
     return this.#settings.autoPost === true;
   }
 
+  getAutoPostRevision(): number | undefined {
+    return this.isAutoPostEnabled() ? this.#autoPostRevision : undefined;
+  }
+
   setAutoPost(autoPost: boolean): Promise<void> {
     return this.update((current) => ({ ...current, autoPost }));
   }
@@ -160,6 +165,13 @@ export class SettingsStore {
           mode: 0o600,
         });
         await rename(temporary, this.#path);
+        // Work accepted before a pause or mode change stays in manual approval.
+        if (
+          next.autoPost !== this.#settings.autoPost ||
+          (next.paused && !this.#settings.paused)
+        ) {
+          this.#autoPostRevision += 1;
+        }
         this.#settings = next;
       } finally {
         await rm(temporary, { force: true }).catch(() => undefined);

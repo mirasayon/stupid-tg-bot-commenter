@@ -7,6 +7,7 @@ import { SettingsStore, StyleValidationError } from "./settings.ts";
 import type { PendingProposal } from "./state.ts";
 import { AsyncLimiter, PendingStore } from "./state.ts";
 import type { RuntimeStats } from "./stats.ts";
+import { sendComment } from "./telegram.ts";
 import { compactWhitespace, errorMessage, escapeHtml } from "./utils.ts";
 
 function compact(value: string, max = 900): string {
@@ -35,7 +36,7 @@ function proposalKeyboard(item: PendingProposal): InlineKeyboard {
   return keyboard;
 }
 
-function proposalText(item: PendingProposal): string {
+function proposalText(item: PendingProposal, note?: string): string {
   const options = item.comments
     .map((comment, index) => `<b>${index + 1}.</b> ${escapeHtml(comment)}`)
     .join("\n\n");
@@ -45,6 +46,7 @@ function proposalText(item: PendingProposal): string {
     `<blockquote>${escapeHtml(compact(item.postText))}</blockquote>`,
     "",
     options,
+    ...(note ? ["", escapeHtml(note)] : []),
   ].join("\n");
 }
 
@@ -52,6 +54,9 @@ const help = [
   "Чтобы опубликовать комментарий, нажми кнопку с его номером.",
   "/status — состояние и счётчики",
   "/settings — текущие настройки",
+  "/autopost — режим публикации",
+  "/autopost on — включить автопубликацию",
+  "/autopost off — вернуть ручное подтверждение",
   "/channels — включить или отключить каналы",
   "/style — текущий стиль",
   "/style <текст> — изменить стиль",
@@ -67,6 +72,7 @@ export async function registerCommands(bot: Bot): Promise<void> {
       { command: "start", description: "Начать" },
       { command: "status", description: "Состояние и счётчики" },
       { command: "settings", description: "Текущие настройки" },
+      { command: "autopost", description: "Режим публикации" },
       { command: "channels", description: "Выбрать каналы" },
       { command: "style", description: "Посмотреть или изменить стиль" },
       { command: "pause", description: "Приостановить новые посты" },
@@ -88,6 +94,8 @@ export function createControlBot(
   const busy = new Set<string>();
   const operations = new Set<Promise<void>>();
   const state = (): string => (settings.isPaused() ? "пауза" : "работает");
+  const autoPostState = (): string =>
+    settings.isAutoPostEnabled() ? "включена" : "выключена";
   const styleSource = (): string =>
     settings.isCustomStyle() ? "свой" : "по умолчанию";
 
@@ -197,6 +205,7 @@ export function createControlBot(
     await ctx.reply(
       [
         `Статус: ${state()}`,
+        `Автопубликация ${autoPostState()}`,
         `Аптайм: ${Math.floor(minutes / 60)}ч ${minutes % 60}м`,
         `Ожидают решения: ${store.size}`,
         `AI: работает ${ai.active} / в очереди ${ai.queued} / лимит ${config.maxAiConcurrency}`,
@@ -209,6 +218,7 @@ export function createControlBot(
         `Пропущено моделью: ${stats.modelSkips}`,
         `Очередь заполнена: ${stats.queueFullSkips}`,
         `Отправлено: ${stats.commentsSent}`,
+        `Автопубликаций: ${stats.autoPostsSent} / ошибок отправки: ${stats.autoPostFailures}`,
         `Пропущено вручную: ${stats.manualSkips}`,
         `Ошибок AI: ${stats.aiFailures}`,
         `Повторных генераций: ${stats.regenerations} / ошибок: ${stats.regenerationFailures}`,
@@ -220,6 +230,7 @@ export function createControlBot(
     await ctx.reply(
       [
         `Статус: ${state()}`,
+        `Автопубликация ${autoPostState()}`,
         `Модель: ${config.openrouterModel}`,
         `AI: параллельно ${config.maxAiConcurrency}, очередь ${config.maxAiQueue}`,
         `Ожидающие: до ${config.maxPending}, срок ${config.pendingTtlMs / 60_000} мин`,
@@ -227,6 +238,30 @@ export function createControlBot(
         `Таймаут AI: ${config.aiTimeoutMs / 1000}с, повторов: ${config.aiRetries}`,
         `\nСтиль (${styleSource()}):\n${settings.getCommentStyle()}`,
       ].join("\n"),
+    );
+  });
+
+  bot.command("autopost", async (ctx) => {
+    const mode = ctx.match.trim().toLowerCase();
+    if (mode !== "on" && mode !== "off") {
+      await ctx.reply(
+        `Автопубликация ${autoPostState()}.\n/autopost on — включить для новых постов\n/autopost off — вернуть ручное подтверждение`,
+      );
+      return;
+    }
+    try {
+      await settings.setAutoPost(mode === "on");
+    } catch (error) {
+      console.error(
+        `[settings] automatic posting update failed: ${errorMessage(error)}`,
+      );
+      await ctx.reply("Не удалось сохранить режим автопубликации.");
+      return;
+    }
+    await ctx.reply(
+      mode === "on"
+        ? "Автопубликация включена для новых постов во включённых каналах."
+        : "Автопубликация выключена. Новые варианты будут приходить на подтверждение.",
     );
   });
 
@@ -316,15 +351,12 @@ export function createControlBot(
       controls = true,
     ): Promise<boolean> => {
       try {
-        await ctx.editMessageText(
-          `${proposalText(proposal)}${note ? `\n\n${escapeHtml(note)}` : ""}`,
-          {
-            parse_mode: "HTML",
-            reply_markup: controls
-              ? proposalKeyboard(proposal)
-              : new InlineKeyboard(),
-          },
-        );
+        await ctx.editMessageText(proposalText(proposal, note), {
+          parse_mode: "HTML",
+          reply_markup: controls
+            ? proposalKeyboard(proposal)
+            : new InlineKeyboard(),
+        });
         return true;
       } catch (error) {
         console.error(`[control] proposal edit failed: ${errorMessage(error)}`);
@@ -348,11 +380,7 @@ export function createControlBot(
         await answer("Отправляю…");
         store.take(id);
         try {
-          await client.sendMessage(item.channel, {
-            message: comment,
-            commentTo: item.postId,
-            linkPreview: false,
-          });
+          await sendComment(client, item, comment);
         } catch (error) {
           store.set({ ...item, createdAt: Date.now() });
           console.error(`[control] send failed: ${errorMessage(error)}`);
@@ -445,8 +473,9 @@ export function createControlBot(
 export async function sendProposal(
   bot: Bot,
   item: PendingProposal,
+  note?: string,
 ): Promise<void> {
-  await bot.api.sendMessage(config.ownerUserId, proposalText(item), {
+  await bot.api.sendMessage(config.ownerUserId, proposalText(item, note), {
     parse_mode: "HTML",
     reply_markup: proposalKeyboard(item),
   });

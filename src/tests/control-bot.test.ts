@@ -157,6 +157,30 @@ test("only owner private commands change settings; style and pause apply immedia
   assert.equal(f.settings.isPaused(), false);
 });
 
+test("only the owner can change automatic posting from a private chat", async (t) => {
+  const f = await fixture(t);
+  await f.handle(command("/autopost on", false));
+  await f.handle(command("/autopost on", true, false));
+  assert.equal(f.settings.isAutoPostEnabled(), false);
+  assert.equal(f.calls.length, 0);
+
+  await f.handle(command("/autopost on"));
+  assert.equal(f.settings.isAutoPostEnabled(), true);
+  await f.handle(command("/settings"));
+  assert.match(String(f.calls.at(-1)?.payload.text), /Автопубликация включена/);
+  await f.handle(command("/autopost typo"));
+  assert.equal(f.settings.isAutoPostEnabled(), true);
+
+  await f.handle(command("/autopost off"));
+  assert.equal(f.settings.isAutoPostEnabled(), false);
+  await f.handle(command("/status"));
+  assert.match(
+    String(f.calls.at(-1)?.payload.text),
+    /Автопубликация выключена/,
+  );
+  assert.equal(f.send.mock.callCount(), 0);
+});
+
 test("channel controls persist selection and prevent sending disabled proposals", async (t) => {
   const channel = Object.assign(
     Object.create(Api.Channel.prototype) as Api.Channel,
