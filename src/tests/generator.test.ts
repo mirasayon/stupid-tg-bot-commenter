@@ -68,7 +68,11 @@ test("current style, bounded retries, free fallback, non-retryable errors", asyn
     "default",
     join(dir, "settings.json"),
   );
-  const input = { channelTitle: "Test", postText: "Test post" };
+  const input = {
+    channelTitle: "Test",
+    postText: "Test post\nA second line",
+    previous: ["Предыдущий вариант"],
+  };
   const bodies: Array<{ model: string; messages: Array<{ content: string }> }> =
     [];
   const fetchMock = t.mock.method(
@@ -84,12 +88,13 @@ test("current style, bounded retries, free fallback, non-retryable errors", asyn
   await generateComments(input, settings);
   assert.match(
     bodies[0]?.messages[0]?.content ?? "",
-    /Preferred style: default/,
+    /Стиль владельца: default/,
   );
   assert.match(
     bodies[1]?.messages[0]?.content ?? "",
-    /Preferred style: runtime style/,
+    /Стиль владельца: runtime style/,
   );
+  assert.deepEqual(JSON.parse(bodies[1]!.messages[1]!.content), input);
   assert.ok(!("provider" in bodies[0]!));
 
   for (const status of [400, 401, 403, 404, 422]) {
