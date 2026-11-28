@@ -120,7 +120,7 @@ function cleanJson(text: string): string {
 function normalizeComment(value: string): string {
   return compactWhitespace(value)
     .replace(/^(?:(?:[-–—•]|\d+[.)])\s+)+/u, "")
-    .replace(/^["“”«»']+|["“”«»']+$/g, "")
+    .replace(/^(?:"([^"]*)"|“([^“”]*)”|«([^«»]*)»|'([^']*)')$/u, "$1$2$3$4")
     .trim();
 }
 

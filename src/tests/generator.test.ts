@@ -61,6 +61,24 @@ test("comment cleanup removes list markers and preserves leading numbers", () =>
   ]);
 });
 
+test("comment cleanup preserves quotes within a reply", () => {
+  const parsed = parseGenerated(
+    JSON.stringify({
+      skip: false,
+      comments: [
+        "Пятый уровень — кнопка «закрыть вкладку»",
+        "«Одна фраза в кавычках»",
+        "«Быстро» и «качественно»",
+      ],
+    }),
+  );
+  assert.deepEqual(parsed.comments, [
+    "Пятый уровень — кнопка «закрыть вкладку»",
+    "Одна фраза в кавычках",
+    "«Быстро» и «качественно»",
+  ]);
+});
+
 test("current style, bounded retries, free fallback, non-retryable errors", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "commenter-generator-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
