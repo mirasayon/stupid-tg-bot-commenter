@@ -15,10 +15,11 @@ function compact(value: string, max = 900): string {
 }
 
 function proposalKeyboard(item: PendingProposal): InlineKeyboard {
-  const keyboard = new InlineKeyboard()
-    .text("1", `send:${item.id}:0`)
-    .text("2", `send:${item.id}:1`)
-    .text("3", `send:${item.id}:2`)
+  const keyboard = new InlineKeyboard();
+  for (const index of item.comments.keys()) {
+    keyboard.text(String(index + 1), `send:${item.id}:${index}`);
+  }
+  keyboard
     .row()
     .text("↻ Ещё", `regen:${item.id}`)
     .text("Пропустить", `skip:${item.id}`);
@@ -48,7 +49,7 @@ function proposalText(item: PendingProposal): string {
 }
 
 const help = [
-  "Публикация — только по кнопке 1 / 2 / 3.",
+  "Чтобы опубликовать комментарий, нажми кнопку с его номером.",
   "/status — состояние и счётчики",
   "/settings — текущие настройки",
   "/channels — включить или отключить каналы",

@@ -13,7 +13,13 @@ const response = (): Response =>
   Response.json({ choices: [{ message: { content } }] });
 
 test("structured output rejects mixed, duplicate, extra, or non-JSON options", () => {
-  assert.deepEqual(parseGenerated(content), { comments });
+  for (const count of [1, 2, 3]) {
+    const options = comments.slice(0, count);
+    assert.deepEqual(
+      parseGenerated(JSON.stringify({ skip: false, comments: options })),
+      { comments: options },
+    );
+  }
   assert.deepEqual(parseGenerated(`\`\`\`json\n${content}\n\`\`\``), {
     comments,
   });
@@ -25,8 +31,10 @@ test("structured output rejects mixed, duplicate, extra, or non-JSON options", (
   for (const text of [
     "null",
     `prefix ${content}`,
-    JSON.stringify({ skip: false, comments: [...comments, 42] }),
+    JSON.stringify({ skip: false, comments: [...comments, "Лишний"] }),
+    JSON.stringify({ skip: false, comments: ["Первый вариант", 42] }),
     JSON.stringify({ skip: false, comments: ["same", "same", "other"] }),
+    '{"skip":false,"comments":[]}',
     '{"skip":true,"comments":["unexpected"]}',
     '{"comments":[]}',
     "{invalid",

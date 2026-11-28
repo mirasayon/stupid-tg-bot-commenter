@@ -266,3 +266,40 @@ test("regeneration shares queue limits and retains old options on AI or edit fai
   assert.deepEqual(f.store.get("proposal")?.comments, comments);
   assert.equal(f.ai.active, 0);
 });
+
+test("regeneration shows only the available numbered choices", async (t) => {
+  const f = await fixture(t);
+  const options = ["Один достойный вариант"];
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ skip: false, comments: options }),
+          },
+        },
+      ],
+    }),
+  );
+
+  await f.handle(callback("regen:proposal"));
+
+  const edit = f.calls.find((call) => call.method === "editMessageText");
+  assert.match(
+    String(edit?.payload.text),
+    /<b>1\.<\/b> Один достойный вариант/,
+  );
+  const keyboard = edit?.payload.reply_markup as {
+    inline_keyboard: unknown[][];
+  };
+  assert.deepEqual(keyboard.inline_keyboard[0], [
+    { text: "1", callback_data: "send:proposal:0" },
+  ]);
+  assert.deepEqual(f.store.get("proposal")?.comments, options);
+
+  await f.handle(callback("send:proposal:2"));
+  assert.equal(f.send.mock.callCount(), 0);
+  await f.handle(callback("send:proposal:0"));
+  assert.equal(f.send.mock.callCount(), 1);
+  assert.equal(f.stats.commentsSent, 1);
+});

@@ -17,11 +17,11 @@ const instructions = `
 You write short, genuinely funny Telegram comments in Russian for a real user's approval.
 
 Return only one valid JSON object. Use one of these shapes:
-{"skip":false,"reason":"","comments":["comment 1","comment 2","comment 3"]}
+{"skip":false,"reason":"","comments":["comment 1"]}
 {"skip":true,"reason":"short reason","comments":[]}
 
 Rules:
-- Produce three distinct comment options unless the post should be skipped.
+- Return one to three distinct options. If only one is good, send just one. If none is good, skip the post.
 - Each option should normally be one short sentence, around 4-18 words.
 - Use natural modern Russian: dry humor, absurdity, understatement or light sarcasm.
 - No hashtags, engagement bait, generic praise, joke explanations, or quotation marks around the whole comment.
@@ -153,20 +153,19 @@ export function parseGenerated(text: string): GeneratedComments {
   if (
     result.skip !== false ||
     !Array.isArray(result.comments) ||
-    result.comments.length !== 3 ||
-    !result.comments.every((item) => typeof item === "string")
+    result.comments.length < 1 ||
+    result.comments.length > 3 ||
+    !result.comments.every((item): item is string => typeof item === "string")
   ) {
     throw new Error("Model payload has an invalid skip/comments shape");
   }
 
-  const comments = result.comments
-    .filter((item): item is string => typeof item === "string")
-    .map(normalizeComment)
-    .filter((item) => item.length >= 2 && item.length <= 240)
-    .filter((item, index, all) => all.indexOf(item) === index);
-
-  if (comments.length !== 3) {
-    throw new Error("Model did not return exactly 3 distinct usable comments");
+  const comments = result.comments.map(normalizeComment);
+  if (
+    comments.some((item) => item.length < 2 || item.length > 240) ||
+    new Set(comments).size !== comments.length
+  ) {
+    throw new Error("Model did not return distinct usable comments");
   }
 
   return { comments };
