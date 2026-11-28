@@ -35,6 +35,24 @@ test("structured output rejects mixed, duplicate, extra, or non-JSON options", (
   }
 });
 
+test("comment cleanup removes list markers and preserves leading numbers", () => {
+  const parsed = parseGenerated(
+    JSON.stringify({
+      skip: false,
+      comments: [
+        "6% положительных — даже у рекламы больше",
+        "1. 3D теперь и у учебника",
+        "— -5°C дома. Где взять летний тариф?",
+      ],
+    }),
+  );
+  assert.deepEqual(parsed.comments, [
+    "6% положительных — даже у рекламы больше",
+    "3D теперь и у учебника",
+    "-5°C дома. Где взять летний тариф?",
+  ]);
+});
+
 test("current style, bounded retries, free fallback, non-retryable errors", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "commenter-generator-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
